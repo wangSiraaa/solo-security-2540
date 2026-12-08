@@ -198,6 +198,35 @@ def fold_and_read(output_index_path, contract, manifest, approved_by_hash,
                             "sheet": ins["sheets"][0]})
         sigs.append({"main": main_sheet, "inserts": inserts})
 
+    # The proofreader folds the delivered sheets according to *its own*
+    # binding contract, not to whatever placement the sheets happen to
+    # record: contract insert slots override the printed placement.  Where
+    # they differ, the same sheets fold into a different reading order and
+    # the mismatch is reported instead of silently trusting the print run.
+    contract_slots = {}
+    for cins in contract.get("inserts", []):
+        contract_slots.setdefault(cins["signature"], []).append(
+            cins["after_leaf"])
+    insert_mismatches = []
+    for sig_entry, folded in zip(index["signatures"], sigs):
+        printed = sorted(i["after_leaf"] for i in folded["inserts"])
+        contracted = sorted(contract_slots.get(sig_entry["id"], []))
+        if len(printed) != len(contracted):
+            raise ValueError(
+                "contract %s supplies %d insert slots for signature %s but "
+                "the delivered sheets carry %d inserts"
+                % (contract["id"], len(contracted), sig_entry["id"],
+                   len(printed)))
+        if printed != contracted:
+            insert_mismatches.append({
+                "signature": sig_entry["id"],
+                "printed_after_leaf": printed,
+                "contract_after_leaf": contracted})
+        for folded_ins, slot in zip(
+                sorted(folded["inserts"], key=lambda i: i["after_leaf"]),
+                contracted):
+            folded_ins["after_leaf"] = slot
+
     (read_hashes, read_images), openings = _read_book(
         sigs, direction, cuts, page_w, page_h, approved_by_hash)
 
@@ -205,7 +234,9 @@ def fold_and_read(output_index_path, contract, manifest, approved_by_hash,
     report = {
         "contract": contract["id"],
         "positions_read": len(read_hashes),
-        "order_matches_manifest": read_hashes == expected,
+        "order_matches_manifest": read_hashes == expected
+        and not insert_mismatches,
+        "insert_mismatches": insert_mismatches,
         "openings_checked": [],
         "approvals": [],
     }

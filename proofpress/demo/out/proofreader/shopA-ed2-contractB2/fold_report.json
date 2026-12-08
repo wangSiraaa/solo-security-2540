@@ -2,6 +2,7 @@
  "contract": "B2",
  "positions_read": 18,
  "order_matches_manifest": true,
+ "insert_mismatches": [],
  "openings_checked": [
   {
    "left": 6,
